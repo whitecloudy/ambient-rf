@@ -9,6 +9,19 @@ from torch_utils import persistence
 from .complex import complex_module as cm
 
 
+def reduce_noise_labels_rms(noise_labels: torch.Tensor) -> torch.Tensor:
+    """Reduce multi-dimensional EDM noise labels (c_noise = log(sigma) / 4) via RMS in sigma space."""
+    if noise_labels.ndim <= 1:
+        return noise_labels
+    orig_dtype = noise_labels.dtype
+    c_flat = torch.flatten(noise_labels, start_dim=1)
+    if c_flat.dtype in (torch.float16, torch.bfloat16):
+        c_flat = c_flat.float()
+    M = c_flat.shape[1]
+    reduced = (torch.logsumexp(8.0 * c_flat, dim=1) - math.log(M)) / 8.0
+    return reduced.to(orig_dtype)
+
+
 def init_weight_norm(module):
     if isinstance(module, nn.Linear):
         nn.init.normal_(module.weight, std=0.02)
@@ -279,7 +292,7 @@ class tfdiff_WiFi(nn.Module):
             # dynamic_noise=True 일 때 noise_labels 최종 shape: [B, C, H, W]
         else:   #If not dynamic noise but when we receive dynamic noise label
             if noise_labels.ndim > 1:   # Expect only [Batch, ]
-                noise_labels = torch.sqrt(torch.mean(torch.flatten(noise_labels, start_dim=1)**2, dim=1))
+                noise_labels = reduce_noise_labels_rms(noise_labels)
             # dynamic_noise=False 일 때 noise_labels 최종 shape: [B]
 
         t = noise_labels

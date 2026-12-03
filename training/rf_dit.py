@@ -689,7 +689,12 @@ class RF_DiT(nn.Module, PyTorchModelHubMixin):
 
         # Process noise labels
         if noise_labels.ndim > 1:
-            noise_labels = torch.sqrt(torch.mean(torch.flatten(noise_labels, start_dim=1)**2, dim=1))
+            orig_dtype = noise_labels.dtype
+            c_flat = torch.flatten(noise_labels, start_dim=1)
+            if c_flat.dtype in (torch.float16, torch.bfloat16):
+                c_flat = c_flat.float()
+            M = c_flat.shape[1]
+            noise_labels = ((torch.logsumexp(8.0 * c_flat, dim=1) - math.log(M)) / 8.0).to(orig_dtype)
         if noise_labels.ndim == 0:
             noise_labels = noise_labels.unsqueeze(0).repeat(x.shape[0])
         elif noise_labels.shape[0] == 1 and x.shape[0] > 1:

@@ -6,7 +6,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .complex import complex_module as cm
-from .wifi_model import PositionalEmbedding
+from .wifi_model import PositionalEmbedding, reduce_noise_labels_rms
 
 
 def init_weight_norm(module):
@@ -316,7 +316,7 @@ class tfdiff_mimo(nn.Module):
             # dynamic_noise=True 일 때 noise_labels 최종 shape: [B, C, H, W]
         else:   #If not dynamic noise but when we receive dynamic noise label
             if noise_labels.ndim > 1:   # Expect only [Batch, ]
-                noise_labels = torch.sqrt(torch.mean(torch.flatten(noise_labels, start_dim=1)**2, dim=1))
+                noise_labels = reduce_noise_labels_rms(noise_labels)
             # dynamic_noise=False 일 때 noise_labels 최종 shape: [B]
 
         t = noise_labels

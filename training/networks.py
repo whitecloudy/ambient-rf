@@ -47,6 +47,18 @@ def unpad_from_power_of_two(x, pad_h, pad_w, orig_H, orig_W):
         return x[..., :orig_H, :orig_W]
     return x
 
+def reduce_noise_labels_rms(noise_labels):
+    """Reduce multi-dimensional EDM noise labels (c_noise = log(sigma) / 4) via RMS in sigma space."""
+    if noise_labels.ndim <= 1:
+        return noise_labels
+    orig_dtype = noise_labels.dtype
+    c_flat = torch.flatten(noise_labels, start_dim=1)
+    if c_flat.dtype in (torch.float16, torch.bfloat16):
+        c_flat = c_flat.float()
+    M = c_flat.shape[1]
+    reduced = (torch.logsumexp(8.0 * c_flat, dim=1) - math.log(M)) / 8.0
+    return reduced.to(orig_dtype)
+
 #----------------------------------------------------------------------------
 # Fully-connected layer.
 
@@ -574,6 +586,7 @@ class SongUNet(torch.nn.Module, PyTorchModelHubMixin):
                 self.dec[f'{res_str}_aux_conv'] = Conv2d(in_channels=cout, out_channels=out_channels, kernel=3, **init_zero)
 
     def forward(self, x, noise_labels, class_labels, augment_labels=None):
+        noise_labels = reduce_noise_labels_rms(noise_labels)
         # Mapping.
         emb = self.map_noise(noise_labels)
         emb = emb.reshape(emb.shape[0], 2, -1).flip(1).reshape(*emb.shape) # swap sin/cos
@@ -921,7 +934,7 @@ class RF_SongUNet(torch.nn.Module, PyTorchModelHubMixin):
             # dynamic_noise=True 일 때 noise_labels 최종 shape: [B, C, H, W]
         else:   #If not dynamic noise but when we receive dynamic noise label
             if noise_labels.ndim > 1:   # Expect only [Batch, ]
-                noise_labels = torch.sqrt(torch.mean(torch.flatten(noise_labels, start_dim=1)**2, dim=1))
+                noise_labels = reduce_noise_labels_rms(noise_labels)
             # dynamic_noise=False 일 때 noise_labels 최종 shape: [B]
 
         # Mapping.    
@@ -1291,6 +1304,7 @@ class WiDAR_RF_SongUNet(torch.nn.Module, PyTorchModelHubMixin):
 
     def forward(self, x, noise_labels, class_labels, augment_labels=None):
         x, pad_h, pad_w, orig_H, orig_W = pad_to_power_of_two(x)
+        noise_labels = reduce_noise_labels_rms(noise_labels)
 
         # Mapping.
         emb = self.map_noise(noise_labels)
@@ -1470,6 +1484,7 @@ class DhariwalUNet(torch.nn.Module, PyTorchModelHubMixin):
         self.out_conv = Conv2d(in_channels=cout, out_channels=out_channels, kernel=3, **init_zero)
 
     def forward(self, x, noise_labels, class_labels, augment_labels=None):
+        noise_labels = reduce_noise_labels_rms(noise_labels)
         # Mapping.
         emb = self.map_noise(noise_labels)
         if self.map_augment is not None and augment_labels is not None:
