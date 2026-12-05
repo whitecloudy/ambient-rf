@@ -24,7 +24,7 @@ def init():
         os.environ['WORLD_SIZE'] = '1'
 
     backend = 'gloo' if os.name == 'nt' else 'nccl'
-    torch.distributed.init_process_group(backend=backend, init_method='env://')
+    torch.distributed.init_process_group(backend=backend, init_method='env://', device_id=int(os.environ.get('LOCAL_RANK', '0')))
     torch.cuda.set_device(int(os.environ.get('LOCAL_RANK', '0')))
 
     sync_device = torch.device('cuda') if get_world_size() > 1 else None
@@ -50,6 +50,11 @@ def should_stop():
 def update_progress(cur, total):
     _ = cur, total
 
+
+def synchronize():
+    if torch.distributed.is_initialized():
+        torch.distributed.barrier()
+
 #----------------------------------------------------------------------------
 
 def print0(*args, **kwargs):
@@ -57,3 +62,16 @@ def print0(*args, **kwargs):
         print(*args, **kwargs)
 
 #----------------------------------------------------------------------------
+
+def destroy_process_group():
+    torch.distributed.destroy_process_group()
+
+#----------------------------------------------------------------------------
+
+def all_gather_object(obj):
+    if get_world_size() <= 1:
+        return [obj]
+    import torch.distributed as dist_py
+    gather_list = [None] * get_world_size()
+    dist_py.all_gather_object(gather_list, obj)
+    return gather_list

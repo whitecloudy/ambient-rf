@@ -1,4 +1,4 @@
-name: edm
+name: ambient-rf
 channels:
   - pytorch
   - nvidia
@@ -17,7 +17,7 @@ dependencies:
   - pip:
     - imageio-ffmpeg>=0.4.3
     - pyspng
-    - git+https://github.com/giannisdaras/ambient_utils
+    - git+https://github.com/whitecloudy/ambient-utils
     - importlib_metadata
     - torchvision
     - wandb
@@ -25,3 +25,4 @@ dependencies:
     - diffusers
     - s3fs
     - seaborn
+    - joblib
